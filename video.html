@@ -37,6 +37,18 @@
   .state{background:var(--card);border-radius:20px;padding:26px 18px;text-align:center;color:var(--muted);line-height:1.55;box-shadow:0 10px 30px rgba(20,60,60,.07)}
   .state strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
   .state button{margin-top:14px;font:inherit;font-weight:700;border:0;background:var(--teal);color:#fff;border-radius:999px;padding:10px 20px;cursor:pointer}
+  .act-title{font-weight:800;font-size:20px;margin:0 0 4px}
+  .act-stopped{color:var(--soft);font-size:13.5px;margin:0 0 10px}
+  .pair-label{font-weight:700;font-size:14px;color:var(--muted);margin:12px 0 8px}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pair video{max-height:50vh}
+  .pair .cap{font-size:13.5px;line-height:1.35;margin-top:6px}
+  .pair .cap b{display:block}
+  .play-both{margin:10px 0 4px;font:inherit;font-weight:700;font-size:14px;border:0;background:var(--teal);color:#fff;border-radius:999px;padding:8px 18px;cursor:pointer}
+  .update{border-top:1px solid #e3ecea;padding-top:12px;margin-top:14px}
+  .update .when{font-size:16px;margin:0 0 4px}
+  .update .lvl{font-weight:700;margin:0 0 8px}
+  .update .note{color:var(--muted);font-size:14.5px;margin:0 0 8px;white-space:pre-line;overflow-wrap:anywhere}
   .foot{font-size:12.5px;color:var(--soft);text-align:center;line-height:1.55;margin-top:26px}
   .foot a{color:var(--soft)}
 </style>
@@ -67,7 +79,12 @@
       intensities: ["None", "Very mild", "Mild", "Moderate", "Severe", "Critical"],
       notFoundT: "This link is not valid", notFound: "It may have expired (links last 30 days) or the owner may have stopped sharing it.",
       errorT: "Couldn't load the videos", error: "Check your connection and try again.", retry: "Try again",
-      foot: "Recorded by the pet's owner with Sereno. These records are not a diagnosis."
+      foot: "Recorded by the pet's owner with Sereno. These records are not a diagnosis.",
+      mTitle: function (n) { return "How " + n + " moves"; },
+      mSub: function (d) { return "Videos recorded by the owner with the Sereno app, filmed the same way each time so they can be compared. This link works until " + d + "."; },
+      mStopped: "No longer followed", mPair: "First and latest video", mPlayBoth: "Play both", mPause: "Pause",
+      mUpdates: "Updates", mNoVideo: "No video for this update.",
+      levels: ["Does it easily", "With a little effort", "With a lot of effort", "Only with help", "Doesn't do it anymore"]
     },
     it: {
       loading: "Caricamento…",
@@ -82,7 +99,12 @@
       intensities: ["Nessuna", "Molto lieve", "Lieve", "Moderata", "Grave", "Critica"],
       notFoundT: "Questo link non è valido", notFound: "Può essere scaduto (i link durano 30 giorni) oppure il proprietario ha smesso di condividerlo.",
       errorT: "Impossibile caricare i video", error: "Controlla la connessione e riprova.", retry: "Riprova",
-      foot: "Registrato dal proprietario dell'animale con Sereno. Questi dati non sono una diagnosi."
+      foot: "Registrato dal proprietario dell'animale con Sereno. Questi dati non sono una diagnosi.",
+      mTitle: function (n) { return "Come si muove " + n; },
+      mSub: function (d) { return "Video girati dal proprietario con l'app Sereno, sempre nello stesso modo per poterli confrontare. Questo link funziona fino al " + d + "."; },
+      mStopped: "Non più seguita", mPair: "Primo e ultimo video", mPlayBoth: "Riproduci insieme", mPause: "Pausa",
+      mUpdates: "Aggiornamenti", mNoVideo: "Nessun video per questo aggiornamento.",
+      levels: ["Lo fa senza fatica", "Con un po' di fatica", "Con molta fatica", "Solo con aiuto", "Non lo fa più"]
     },
     es: {
       loading: "Cargando…",
@@ -97,7 +119,12 @@
       intensities: ["Ninguna", "Muy leve", "Leve", "Moderada", "Grave", "Crítica"],
       notFoundT: "Este enlace no es válido", notFound: "Puede haber caducado (los enlaces duran 30 días) o el propietario dejó de compartirlo.",
       errorT: "No se pudieron cargar los videos", error: "Revisa la conexión e inténtalo de nuevo.", retry: "Reintentar",
-      foot: "Registrado por el propietario del animal con Sereno. Estos datos no son un diagnóstico."
+      foot: "Registrado por el propietario del animal con Sereno. Estos datos no son un diagnóstico.",
+      mTitle: function (n) { return "Cómo se mueve " + n; },
+      mSub: function (d) { return "Videos grabados por el propietario con la app Sereno, siempre de la misma manera para poder compararlos. Este enlace funciona hasta el " + d + "."; },
+      mStopped: "Ya no seguida", mPair: "Primer y último video", mPlayBoth: "Reproducir juntos", mPause: "Pausa",
+      mUpdates: "Actualizaciones", mNoVideo: "No hay video de esta actualización.",
+      levels: ["Lo hace sin esfuerzo", "Con un poco de esfuerzo", "Con mucho esfuerzo", "Solo con ayuda", "Ya no lo hace"]
     }
   };
 
@@ -156,7 +183,92 @@
     dl.appendChild(el("dd", null, value));
   }
 
+  function videoEl(url) {
+    var v = el("video", { controls: "", playsinline: "", preload: "metadata", muted: "" });
+    v.muted = true;
+    v.src = url;
+    // L'URL firmato dura 1 ora: se la pagina resta aperta di piu', si ricarica.
+    v.addEventListener("error", function () {
+      if (reloadedForVideo) return;
+      reloadedForVideo = true;
+      load();
+    }, { once: true });
+    return v;
+  }
+
+  function levelText(t, level) {
+    return typeof level === "number" && t.levels[level] ? t.levels[level] : "";
+  }
+
+  // Video del movimento (artrite): per ogni attivita' il primo e l'ultimo
+  // video affiancati, poi tutti gli aggiornamenti dal piu' recente. I
+  // livelli sono parole, mai numeri o giudizi (come nell'app).
+  function renderMobility(data) {
+    lang = pickLang(data.lang);
+    var t = T[lang];
+    setFoot();
+    document.title = t.mTitle(data.petName) + " — Sereno";
+    app.innerHTML = "";
+    app.appendChild(el("h1", null, t.mTitle(data.petName)));
+    app.appendChild(el("p", { "class": "sub" }, t.mSub(fmtDate(data.expiresAt))));
+
+    (data.activities || []).forEach(function (a) {
+      var checks = (a.checks || []).slice();
+      if (!checks.length) return;
+      var card = el("section", { "class": "card" });
+      card.appendChild(el("h2", { "class": "act-title" }, a.label));
+      if (a.stopped) card.appendChild(el("p", { "class": "act-stopped" }, t.mStopped));
+
+      var withVideo = checks.filter(function (c) { return !!c.videoUrl; });
+      if (withVideo.length >= 2) {
+        var first = withVideo[0], last = withVideo[withVideo.length - 1];
+        card.appendChild(el("p", { "class": "pair-label" }, t.mPair));
+        var pair = el("div", { "class": "pair" });
+        var vids = [];
+        [first, last].forEach(function (c) {
+          var col = el("div");
+          var v = videoEl(c.videoUrl);
+          vids.push(v);
+          col.appendChild(v);
+          var cap = el("div", { "class": "cap" });
+          cap.appendChild(el("b", null, fmtDate(c.checkedAt)));
+          cap.appendChild(el("span", null, levelText(t, c.level)));
+          col.appendChild(cap);
+          pair.appendChild(col);
+        });
+        card.appendChild(pair);
+        var both = el("button", { type: "button", "class": "play-both" }, t.mPlayBoth);
+        both.addEventListener("click", function () {
+          var playing = vids.some(function (v) { return !v.paused; });
+          vids.forEach(function (v) {
+            if (playing) { v.pause(); } else { v.currentTime = 0; v.play().catch(function () {}); }
+          });
+          both.textContent = playing ? t.mPlayBoth : t.mPause;
+        });
+        vids.forEach(function (v) {
+          v.addEventListener("ended", function () {
+            if (vids.every(function (x) { return x.paused; })) both.textContent = t.mPlayBoth;
+          });
+        });
+        card.appendChild(both);
+      }
+
+      card.appendChild(el("p", { "class": "pair-label" }, t.mUpdates));
+      checks.slice().reverse().forEach(function (c) {
+        var u = el("div", { "class": "update" });
+        u.appendChild(el("h3", { "class": "when" }, fmtDate(c.checkedAt)));
+        u.appendChild(el("p", { "class": "lvl" }, levelText(t, c.level)));
+        if (c.notes) u.appendChild(el("p", { "class": "note" }, c.notes));
+        if (c.videoUrl) u.appendChild(videoEl(c.videoUrl));
+        else u.appendChild(el("div", { "class": "novideo" }, t.mNoVideo));
+        card.appendChild(u);
+      });
+      app.appendChild(card);
+    });
+  }
+
   function render(data) {
+    if (data.kind === "mobility") { renderMobility(data); return; }
     lang = pickLang(data.lang);
     var t = T[lang];
     setFoot();
