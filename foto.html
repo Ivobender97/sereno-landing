@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Pagina NASCOSTA per il veterinario (app Sereno, 2 dic 2026): mostra le foto
+     dei sintomi che il proprietario ha deciso di mettere nel referto (ferite,
+     occhi, pelle...). Si apre dal QR o dal link del PDF. Ogni foto ha lo stesso
+     numero che il PDF scrive accanto all'episodio ("📷 3"), con data, ora, cosa
+     mostra e le note. Il codice del link sta dopo il "#", quindi non arriva al
+     server del sito; la pagina lo manda solo alla funzione seizure-video-share di
+     Supabase, nel corpo di una POST (stessa funzione dei video). Niente analytics,
+     niente pixel: sono dati sanitari. Non indicizzata, non collegata dal resto del
+     sito. -->
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Photos — Sereno</title>
+<link rel="icon" href="/assets/logo-192.png">
+<link rel="stylesheet" href="/css/fonts.css">
+<style>
+  :root{--teal:#2c7a7b;--teal-light:#e6f2f2;--ink:#1d2b2a;--muted:#4a615e;--soft:#6b7a7a;--bg:#f3f7f6;--card:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+  .brand img{width:34px;height:34px;border-radius:9px}
+  .brand span{font-weight:800;font-size:18px;color:var(--teal)}
+  h1{font-size:clamp(24px,5.6vw,32px);line-height:1.15;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 22px;font-size:15px;line-height:1.5}
+  .card{background:var(--card);border-radius:20px;padding:16px;margin:0 0 18px;box-shadow:0 10px 30px rgba(20,60,60,.07)}
+  .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 4px}
+  .num{display:inline-block;min-width:44px;text-align:center;font-weight:800;font-size:15px;color:#fff;background:var(--teal);border-radius:999px;padding:3px 10px}
+  .when{font-weight:800;font-size:18px;margin:0}
+  .what{font-weight:700;font-size:15.5px;color:var(--muted);margin:2px 0 10px}
+  .photo{display:block;width:100%;height:auto;max-height:80vh;object-fit:contain;background:#eef3f2;border-radius:14px;cursor:zoom-in}
+  .note{color:var(--ink);font-size:15px;line-height:1.5;margin:10px 0 0;white-space:pre-line;overflow-wrap:anywhere}
+  .note b{color:var(--soft);font-weight:600;display:block;font-size:13.5px}
+  .gone{background:var(--teal-light);color:var(--muted);border-radius:14px;padding:14px;font-size:14.5px}
+  .state{background:var(--card);border-radius:20px;padding:26px 18px;text-align:center;color:var(--muted);line-height:1.55;box-shadow:0 10px 30px rgba(20,60,60,.07)}
+  .state strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+  .state button{margin-top:14px;font:inherit;font-weight:700;border:0;background:var(--teal);color:#fff;border-radius:999px;padding:10px 20px;cursor:pointer}
+  .foot{font-size:12.5px;color:var(--soft);text-align:center;line-height:1.55;margin-top:26px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="brand"><img src="/assets/logo-192.png" alt=""><span>Sereno</span></div>
+  <div id="app"><div class="state">…</div></div>
+  <p class="foot" id="foot"></p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var API = "https://rnwqbnqqzndxzjrlxrmb.supabase.co/functions/v1/seizure-video-share";
+
+  var T = {
+    en: {
+      loading: "Loading…",
+      title: function (n) { return n + "'s photos"; },
+      titleOne: function (n) { return n + "'s photo"; },
+      sub: function (d) { return "Shared by the owner from the Sereno app with the health report. The number on each photo is the one next to the episode in the report (📷). This link works until " + d + "."; },
+      notes: "Owner's notes",
+      noTime: "time not recorded",
+      gone: "This photo is no longer available: the owner removed it after making the report.",
+      notFoundT: "This link is not valid", notFound: "It may have expired (links last 30 days) or the owner may have stopped sharing it.",
+      errorT: "Couldn't load the photos", error: "Check your connection and try again.", retry: "Try again",
+      foot: "Recorded by the pet's owner with Sereno. These records are not a diagnosis.",
+      openFull: "Open full size",
+      loadFailed: "This photo didn't load. Reload the page in a few minutes."
+    },
+    it: {
+      loading: "Caricamento…",
+      title: function (n) { return "Le foto di " + n; },
+      titleOne: function (n) { return "La foto di " + n; },
+      sub: function (d) { return "Condivise dal proprietario con l'app Sereno insieme al referto. Il numero di ogni foto è quello scritto accanto all'episodio nel referto (📷). Questo link funziona fino al " + d + "."; },
+      notes: "Note del proprietario",
+      noTime: "ora non indicata",
+      gone: "Questa foto non è più disponibile: il proprietario l'ha tolta dopo aver fatto il referto.",
+      notFoundT: "Questo link non è valido", notFound: "Può essere scaduto (i link durano 30 giorni) oppure il proprietario ha smesso di condividerlo.",
+      errorT: "Impossibile caricare le foto", error: "Controlla la connessione e riprova.", retry: "Riprova",
+      foot: "Registrato dal proprietario dell'animale con Sereno. Questi dati non sono una diagnosi.",
+      openFull: "Apri a grandezza piena",
+      loadFailed: "Questa foto non si è caricata. Ricarica la pagina tra qualche minuto."
+    },
+    es: {
+      loading: "Cargando…",
+      title: function (n) { return "Las fotos de " + n; },
+      titleOne: function (n) { return "La foto de " + n; },
+      sub: function (d) { return "Compartidas por el propietario desde la app Sereno junto con el informe. El número de cada foto es el que aparece junto al episodio en el informe (📷). Este enlace funciona hasta el " + d + "."; },
+      notes: "Notas del propietario",
+      noTime: "hora no indicada",
+      gone: "Esta foto ya no está disponible: el propietario la quitó después de hacer el informe.",
+      notFoundT: "Este enlace no es válido", notFound: "Puede haber caducado (los enlaces duran 30 días) o el propietario dejó de compartirlo.",
+      errorT: "No se pudieron cargar las fotos", error: "Revisa la conexión e inténtalo de nuevo.", retry: "Reintentar",
+      foot: "Registrado por el propietario del animal con Sereno. Estos datos no son un diagnóstico.",
+      openFull: "Abrir a tamaño completo",
+      loadFailed: "Esta foto no se cargó. Vuelve a cargar la página en unos minutos."
+    }
+  };
+
+  function pickLang(code) {
+    var c = String(code || "").slice(0, 2).toLowerCase();
+    return T[c] ? c : "en";
+  }
+
+  var lang = pickLang(navigator.language);
+  // Un solo ricaricamento automatico per una foto che non si apre (URL firmato
+  // scaduto dopo 1 ora), per non girare in tondo se il problema e' un altro.
+  var reloadedForPhoto = false;
+  var app = document.getElementById("app");
+
+  // Tutto il testo che arriva dai dati va con textContent, mai innerHTML.
+  function el(tag, attrs, text) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function fmtDateTime(iso, timeUnknown) {
+    var d = new Date(iso);
+    if (timeUnknown) return d.toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" }) + " · " + T[lang].noTime;
+    return d.toLocaleString(lang, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function fmtDate(iso) {
+    return new Date(iso).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" });
+  }
+
+  function setFoot() {
+    document.getElementById("foot").textContent = T[lang].foot;
+    document.documentElement.lang = lang;
+  }
+
+  function showState(title, body, retry) {
+    app.innerHTML = "";
+    var box = el("div", { "class": "state" });
+    box.appendChild(el("strong", null, title));
+    box.appendChild(el("span", null, body));
+    if (retry) {
+      var b = el("button", { type: "button" }, T[lang].retry);
+      b.addEventListener("click", load);
+      box.appendChild(b);
+    }
+    app.appendChild(box);
+  }
+
+  function render(data) {
+    if (data.kind !== "photos") {
+      // Un link dei video aperto qui per sbaglio: lo si manda alla sua pagina.
+      location.replace("/video" + location.hash);
+      return;
+    }
+    lang = pickLang(data.lang);
+    var t = T[lang];
+    setFoot();
+    var photos = data.photos || [];
+    var title = photos.length === 1 ? t.titleOne(data.petName) : t.title(data.petName);
+    document.title = title + " — Sereno";
+    app.innerHTML = "";
+    app.appendChild(el("h1", null, title));
+    app.appendChild(el("p", { "class": "sub" }, t.sub(fmtDate(data.expiresAt))));
+
+    // Una scheda per foto, nell'ordine del referto (dalla piu' vecchia), con lo
+    // stesso numero: il vet passa dal PDF alla foto senza cercare.
+    photos.forEach(function (p) {
+      var card = el("section", { "class": "card", id: "foto-" + p.n });
+      var head = el("div", { "class": "head" });
+      head.appendChild(el("span", { "class": "num" }, "📷 " + p.n));
+      // Data e ora scritte dall'app come nel PDF, nel fuso del proprietario
+      // (0125): cosi' un vet in un altro paese legge le stesse ore del
+      // referto. Solo per i link creati prima si calcola qui.
+      var whenText = (typeof p.when === "string" && p.when !== "") ? p.when
+        : (p.occurredAt ? fmtDateTime(p.occurredAt, p.timeUnknown) : "");
+      if (whenText) head.appendChild(el("h2", { "class": "when" }, whenText));
+      card.appendChild(head);
+      if (p.label) card.appendChild(el("p", { "class": "what" }, p.label));
+
+      // Solo indirizzi https (gli URL firmati di Supabase): nient'altro finisce
+      // in un link o in un'immagine.
+      if (typeof p.photoUrl === "string" && p.photoUrl.indexOf("https://") === 0) {
+        var a = el("a", { href: p.photoUrl, target: "_blank", rel: "noopener noreferrer", "aria-label": t.openFull });
+        var img = el("img", { "class": "photo", src: p.photoUrl, alt: p.label || "", loading: "lazy" });
+        img.addEventListener("error", function () {
+          if (!reloadedForPhoto) {
+            // Primo errore: forse l'URL firmato (1 ora) e' scaduto, si ricarica.
+            reloadedForPhoto = true;
+            load();
+            return;
+          }
+          // Gia' ricaricato e ancora niente: al posto dell'icona rotta, un
+          // messaggio chiaro (il numero e i dati restano).
+          var msg = el("div", { "class": "gone" }, t.loadFailed);
+          if (a.parentNode) a.parentNode.replaceChild(msg, a);
+        }, { once: true });
+        a.appendChild(img);
+        card.appendChild(a);
+      } else {
+        card.appendChild(el("div", { "class": "gone" }, t.gone));
+      }
+
+      if (p.notes) {
+        var note = el("p", { "class": "note" });
+        note.appendChild(el("b", null, t.notes));
+        note.appendChild(document.createTextNode(p.notes));
+        card.appendChild(note);
+      }
+      app.appendChild(card);
+    });
+  }
+
+  function load() {
+    var token = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+    setFoot();
+    if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+      showState(T[lang].notFoundT, T[lang].notFound, false);
+      return;
+    }
+    app.innerHTML = "";
+    app.appendChild(el("div", { "class": "state" }, T[lang].loading));
+    // Il codice va nel corpo della richiesta, non nell'indirizzo: cosi' non
+    // finisce nei registri delle richieste del server.
+    fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ t: token }),
+      cache: "no-store",
+      referrerPolicy: "no-referrer"
+    })
+      .then(function (res) {
+        if (res.status === 404) { showState(T[lang].notFoundT, T[lang].notFound, false); return null; }
+        if (!res.ok) throw new Error("http " + res.status);
+        return res.json();
+      })
+      .then(function (data) { if (data && data.ok) render(data); })
+      .catch(function () { showState(T[lang].errorT, T[lang].error, true); });
+  }
+
+  window.addEventListener("hashchange", load);
+  load();
+})();
+</script>
+</body>
+</html>

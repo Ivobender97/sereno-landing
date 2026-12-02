@@ -269,6 +269,8 @@
 
   function render(data) {
     if (data.kind === "mobility") { renderMobility(data); return; }
+    // Le foto dei sintomi (2 dic 2026) hanno la loro pagina.
+    if (data.kind === "photos") { location.replace("/foto" + location.hash); return; }
     lang = pickLang(data.lang);
     var t = T[lang];
     setFoot();
